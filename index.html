@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable"
+      content="yes">
+
+<meta name="apple-mobile-web-app-title"
+      content="巡回メモ">
+
+<link rel="apple-touch-icon"
+      href="icon-192.png">
+<title>巡回メモ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans JP",sans-serif;background:#f3f4f6;color:#111827}
+header{background:#2563eb;color:white;padding:16px;text-align:center;font-size:24px;font-weight:700}
+main{max-width:760px;margin:auto;padding:14px}
+.card{background:white;border-radius:14px;padding:14px;margin-bottom:14px;box-shadow:0 2px 8px #00000012}
+label{font-weight:700;display:block;margin-bottom:7px}
+select,input,button{font:inherit}
+select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:white;font-size:18px}
+.products{display:grid;gap:8px}
+.product{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;border:1px solid #e5e7eb;border-radius:12px;padding:10px}
+.pname{font-size:17px;font-weight:600}
+.unit{font-size:13px;color:#64748b;margin-top:3px}
+.controls{display:flex;align-items:center;gap:6px}
+.qty{width:64px;text-align:center;padding:8px 4px;border:1px solid #cbd5e1;border-radius:8px;font-size:18px}
+.btn{border:0;border-radius:9px;padding:9px 13px;background:#2563eb;color:white;font-weight:700}
+.minus{background:#64748b}.danger{background:#dc2626}.secondary{background:#475569}
+.memo-row{padding:10px 0;border-bottom:1px solid #e5e7eb}
+.memo-row:last-child{border-bottom:0}
+.memo-date{font-size:13px;color:#64748b}
+.memo-customer{font-weight:700;font-size:18px}
+.memo-products{margin-top:6px;line-height:1.6}
+.day-title{font-size:20px;font-weight:700;margin-bottom:10px}
+.customer-title{font-size:18px;font-weight:700;margin-top:12px;padding-bottom:5px;border-bottom:1px solid #e5e7eb}
+.memo-time{font-size:12px;color:#64748b}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.full{grid-column:1/-1}
+.empty{color:#64748b;text-align:center;padding:14px}
+.small{font-size:13px;color:#64748b}
+</style>
+</head>
+<body>
+<header>巡回メモ</header>
+<main>
+  <section class="card">
+    <label for="customer">納品先</label>
+    <select id="customer" onchange="renderProducts()">
+      <option value="鷲北">鷲北</option>
+      <option value="山久">山久</option>
+      <option value="孫七">孫七</option>
+      <option value="棚辺">棚辺</option>
+      <option value="勇">勇</option>
+      <option value="安吉">安吉</option>
+      <option value="正印">正印</option>
+    </select>
+  </section>
+
+  <section class="card">
+    <label>商品・数量</label>
+    <div id="products" class="products"></div>
+  </section>
+
+  <section class="card">
+    <label>今回のメモ</label>
+    <div id="currentMemo"></div>
+    <div class="actions">
+      <button class="btn full" onclick="saveMemo()">保存</button>
+      <button class="btn secondary" onclick="clearCurrent()">入力をクリア</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <label>今日の巡回メモ</label>
+    <div id="todayMemos"></div>
+    <div class="actions">
+      <button class="btn secondary full" onclick="scrollToSaved()">保存済みメモを見る</button>
+    </div>
+  </section>
+
+  <section class="card" id="savedSection">
+    <label>保存済みメモ</label>
+    <div id="savedMemos"></div>
+    <div class="actions">
+      <button class="btn danger full" onclick="clearSaved()">保存済みメモを全削除</button>
+    </div>
+  </section>
+
+  <p class="small">※入力・保存データはこのiPad内に保存されます。通信は不要です。</p>
+</main>
+
+<script>
+const MASTER = {
+  "鷲北":[
+    ["ホタル蓋",350,"箱"],["波小バラ",20,"束"],["波小袋",100,"袋"],["平折SP",60,"袋"],["三折VSP",60,"袋"]
+  ],
+  "山久":[
+    ["ホタル蓋",350,"箱"],["波小箱",280,"箱"],["平折SSP",60,"袋"],["三折VSP",60,"袋"]
+  ],
+  "孫七":[
+    ["折小M",120,"箱"],["平折SP",60,"袋"],["三折VP",60,"袋"]
+  ],
+  "棚辺":[
+    ["ホタル蓋（波小蓋）",350,"箱"],["波小袋",100,"袋"],["平折SSP",60,"袋"],["三折VSP",60,"袋"]
+  ],
+  "勇":[
+    ["ホタル蓋（波小蓋）",350,"箱"],["波小箱",280,"箱"]
+  ],
+  "安吉":[
+    ["ホタル蓋（波小蓋）",350,"箱"],["波小袋",100,"袋"],["平折SP",60,"袋"],["三折VP",60,"袋"]
+  ],
+  "正印":[
+    ["折小箱",280,"箱"],["平折SP",60,"袋"],["三折VP",60,"袋"]
+  ]
+};
+
+const KEY = "junkaiMemoSavedV1";
+let current = {};
+
+function init(){
+  renderProducts();
+  renderSaved();
+}
+
+function renderProducts(){
+  current={};
+  const customer=document.getElementById("customer").value;
+  const box=document.getElementById("products");
+  box.innerHTML="";
+  const products=MASTER[customer] || [];
+  products.forEach((p,i)=>{
+    const [name,count,unit]=p;
+    const row=document.createElement("div");
+    row.className="product";
+    row.innerHTML=`
+      <div><div class="pname">${escapeHtml(name)}</div>
+      <div class="unit">1${unit} = ${count}個</div></div>
+      <div class="controls">
+        <button class="btn minus" onclick="changeQty(${i},-1)">−</button>
+        <input class="qty" id="q${i}" type="number" min="0" inputmode="numeric" value="0"
+          onchange="setQty(${i},this.value)">
+        <button class="btn" onclick="changeQty(${i},1)">＋</button>
+      </div>`;
+    box.appendChild(row);
+  });
+  renderCurrent();
+}
+
+function changeQty(i,d){
+  const customer=document.getElementById("customer").value;
+  const n=Math.max(0,(current[i]||0)+d);
+  current[i]=n;
+  document.getElementById("q"+i).value=n;
+  renderCurrent();
+}
+function setQty(i,v){
+  const n=Math.max(0,parseInt(v,10)||0);
+  current[i]=n;
+  document.getElementById("q"+i).value=n;
+  renderCurrent();
+}
+function renderCurrent(){
+  const customer=document.getElementById("customer").value;
+  const box=document.getElementById("currentMemo");
+  const rows=[];
+  MASTER[customer].forEach((p,i)=>{
+    const q=current[i]||0;
+    if(q>0){
+      rows.push(`<div class="memo-row"><b>${escapeHtml(p[0])}</b>　${q}${p[2]}（${p[1]}個×${q}${p[2]}）</div>`);
+    }
+  });
+  box.innerHTML=rows.length?rows.join(""):'<div class="empty">まだ入力されていません</div>';
+}
+
+function saveMemo(){
+  const customer=document.getElementById("customer").value;
+  const products=MASTER[customer].map((p,i)=>({
+    name:p[0],count:p[1],unit:p[2],qty:current[i]||0
+  })).filter(x=>x.qty>0);
+
+  if(!products.length){
+    alert("数量を1つ以上入力してください。");
+    return;
+  }
+
+  const data=JSON.parse(localStorage.getItem(KEY)||"[]");
+  const now=new Date();
+
+  data.unshift({
+    id:Date.now(),
+    timestamp:now.toISOString(),
+    dateKey:getDateKey(now),
+    date:formatDate(now),
+    time:formatTime(now),
+    customer,
+    products
+  });
+
+  localStorage.setItem(KEY,JSON.stringify(data));
+
+  alert("保存しました。");
+
+  current={};
+  renderProducts();
+  renderSaved();
+}
+
+function getDateKey(d){
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+
+function formatDate(d){
+  return d.getFullYear()+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+String(d.getDate()).padStart(2,"0");
+}
+
+function formatTime(d){
+  return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+}
+
+function clearCurrent(){
+  current={};
+  renderProducts();
+}
+
+function renderSaved(){
+  const data=JSON.parse(localStorage.getItem(KEY)||"[]");
+
+  renderToday(data);
+
+  const box=document.getElementById("savedMemos");
+
+  if(!data.length){
+    box.innerHTML='<div class="empty">保存されたメモはありません</div>';
+    return;
+  }
+
+  const groups={};
+
+  data.forEach(m=>{
+    if(!groups[m.dateKey]) groups[m.dateKey]=[];
+    groups[m.dateKey].push(m);
+  });
+
+  box.innerHTML=Object.keys(groups).sort().reverse().map(dateKey=>{
+    const first=groups[dateKey][0];
+    return `
+      <div class="memo-row">
+        <div class="day-title">${escapeHtml(first.date)}</div>
+        ${groups[dateKey].map(m=>`
+          <div style="margin-bottom:14px">
+            <div class="memo-time">${escapeHtml(m.time || "")}</div>
+            <div class="memo-customer">${escapeHtml(m.customer)}</div>
+            <div class="memo-products">
+              ${m.products.map(p=>formatProductLine(p)).join("<br>")}
+            </div>
+            <button class="btn danger" onclick="deleteMemo(${m.id})" style="margin-top:8px">削除</button>
+          </div>
+        `).join("")}
+      </div>`;
+  }).join("");
+}
+
+function renderToday(data){
+  const box=document.getElementById("todayMemos");
+  const todayKey=getDateKey(new Date());
+  const today=data.filter(m=>m.dateKey===todayKey);
+
+  if(!today.length){
+    box.innerHTML='<div class="empty">今日のメモはありません</div>';
+    return;
+  }
+
+  const groups={};
+
+  today.forEach(m=>{
+    if(!groups[m.customer]) groups[m.customer]=[];
+    groups[m.customer].push(m);
+  });
+
+  box.innerHTML=`
+    <div class="day-title">${formatDate(new Date())}</div>
+    ${Object.keys(groups).map(customer=>`
+      <div class="customer-title">${escapeHtml(customer)}</div>
+      ${groups[customer].map(m=>`
+        <div class="memo-row">
+          <div class="memo-time">${escapeHtml(m.time || "")}</div>
+          <div class="memo-products">
+            ${m.products.map(p=>formatProductLine(p)).join("<br>")}
+          </div>
+        </div>
+      `).join("")}
+    `).join("")}
+  `;
+}
+
+function formatProductLine(p){
+  return `${escapeHtml(p.name)}　${p.qty}${escapeHtml(p.unit)}（${p.count}個×${p.qty}${escapeHtml(p.unit)}）`;
+}
+
+function deleteMemo(id){
+  const data=JSON.parse(localStorage.getItem(KEY)||"[]").filter(x=>x.id!==id);
+  localStorage.setItem(KEY,JSON.stringify(data));
+  renderSaved();
+}
+
+function clearSaved(){
+  localStorage.removeItem(KEY);
+  renderSaved();
+}
+
+function scrollToSaved(){
+  document.getElementById("savedSection").scrollIntoView({
+    behavior:"smooth",
+    block:"start"
+  });
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+// オフライン起動用プログラムを登録
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", async () => {
+    try {
+      await navigator.serviceWorker.register(
+        "./service-worker.js"
+      );
+      console.log("オフライン設定完了");
+    } catch (error) {
+      console.error("登録エラー:", error);
+    }
+  });
+}
+
+
+</script>
+</body>
+</html>
